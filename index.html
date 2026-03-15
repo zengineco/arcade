@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZENGINE ARCADE — zengin.es</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+<!--
+// ===== WORKFLOW STACK =====
+// File: zengin-arcade_v1.0.0.html
+// Brand: Zengine | Author: Vincent Gonzalez | © 2026 Zengine™ | www.zengine.site
+// Version: v1.0.0
+// Layout: Full-viewport SPA, abstract zone map, neon arcade theme
+// Browser target: Modern desktop/mobile (Chrome, Firefox, Safari)
+// External deps: Google Fonts (Black Ops One, Orbitron, Share Tech Mono)
+// Boot order: CSS vars → zone data → map render → event listeners → scanline overlay
+// ===== END WORKFLOW STACK =====
+
+// ===== ASSET MANIFEST =====
+// Fonts: Black Ops One, Orbitron, Share Tech Mono (Google Fonts CDN)
+// No images, no audio, no external scripts beyond fonts
+// ===== END ASSET MANIFEST =====
+-->
+
+<style>
+/* ===== CONFIG & VARS ===== */
+:root {
+  --neon-pink:   #ff2d78;
+  --neon-cyan:   #00f5ff;
+  --neon-yellow: #ffe600;
+  --neon-green:  #39ff14;
+  --neon-purple: #bf5fff;
+  --neon-orange: #ff6b00;
+  --bg-deep:     #050508;
+  --bg-mid:      #0a0a14;
+  --bg-card:     #0d0d1a;
+  --border-dim:  rgba(255,255,255,0.07);
+  --font-display: 'Black Ops One', Impact, fantasy;
+  --font-hud:     'Orbitron', 'Courier New', monospace;
+  --font-mono:    'Share Tech Mono', 'Courier New', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg-deep);
+  color: #fff;
+  font-family: var(--font-mono);
+  overflow: hidden;
+}
+
+/* ===== SCANLINE OVERLAY ===== */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.18) 2px,
+    rgba(0,0,0,0.18) 4px
+  );
+}
+
+/* ===== LAYOUT ===== */
+#app {
+  width: 100vw; height: 100vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ===== HEADER ===== */
+#header {
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--neon-cyan);
+  background: var(--bg-mid);
+  position: relative;
+  z-index: 10;
+}
+#header::after {
+  content: '';
+  position: absolute; bottom: -3px; left: 0; right: 0; height: 1px;
+  background: var(--neon-cyan);
+  box-shadow: 0 0 12px var(--neon-cyan), 0 0 30px rgba(0,245,255,0.3);
+}
+
+#logo {
+  font-family: var(--font-display);
+  font-size: 28px;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 10px var(--neon-cyan), 0 0 30px rgba(0,245,255,0.5);
+  line-height: 1;
+}
+#logo span { color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink), 0 0 30px rgba(255,45,120,0.5); }
+
+#header-right {
+  display: flex; align-items: center; gap: 20px;
+}
+#game-count {
+  font-family: var(--font-hud);
+  font-size: 11px;
+  color: var(--neon-yellow);
+  text-shadow: 0 0 8px var(--neon-yellow);
+  letter-spacing: 0.1em;
+}
+#search-box {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: rgba(0,245,255,0.05);
+  border: 1px solid rgba(0,245,255,0.3);
+  color: var(--neon-cyan);
+  padding: 5px 12px;
+  border-radius: 3px;
+  outline: none;
+  width: 180px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+#search-box::placeholder { color: rgba(0,245,255,0.35); }
+#search-box:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 8px rgba(0,245,255,0.3);
+}
+
+/* ===== ZONE FILTER BAR ===== */
+#zone-bar {
+  flex-shrink: 0;
+  display: flex; gap: 6px; align-items: center;
+  padding: 8px 24px;
+  background: var(--bg-mid);
+  border-bottom: 1px solid var(--border-dim);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#zone-bar::-webkit-scrollbar { display: none; }
+#zone-bar-label {
+  font-family: var(--font-hud);
+  font-size: 9px;
+  color: rgba(255,255,255,0.3);
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.zone-btn {
+  font-family: var(--font-hud);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 4px 14px;
+  border-radius: 2px;
+  border: 1px solid;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.zone-btn:hover, .zone-btn.active {
+  background: rgba(255,255,255,0.08);
+}
+
+/* ===== MAP CONTAINER ===== */
+#map-wrap {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  padding: 32px;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 50%, rgba(0,245,255,0.03) 0%, transparent 70%),
+    var(--bg-deep);
+  /* subtle grid floor */
+  background-image:
+    linear-gradient(rgba(0,245,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,245,255,0.04) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 60% at 50% 40%, rgba(191,95,255,0.05) 0%, transparent 70%);
+  background-size: 48px 48px, 48px 48px, 100% 100%;
+}
+
+/* ===== ZONE ISLANDS ===== */
+#map {
+  position: relative;
+  width: 1260px;
+  min-height: 960px;
+  margin: 0 auto;
+}
+
+.zone-island {
+  position: absolute;
+  border-radius: 16px;
+  padding: 14px;
+  border: 1px solid;
+  transition: opacity 0.2s;
+}
+.zone-island.dimmed { opacity: 0.15; pointer-events: none; }
+
+.zone-title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  margin-bottom: 10px;
+  display: flex; align-items: center; gap: 7px;
+}
+.zone-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.zone-grid {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+
+/* ===== GAME CABINETS ===== */
+.cabinet {
+  width: 96px;
+  background: var(--bg-card);
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  display: flex; flex-direction: column;
+}
+.cabinet:hover {
+  transform: translateY(-3px) scale(1.04);
+  z-index: 5;
+}
+
+.cabinet-screen {
+  width: 100%; height: 54px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+  font-size: 24px;
+}
+.cabinet-screen::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 60%);
+}
+
+.cabinet-body {
+  padding: 6px 7px 8px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.cabinet-name {
+  font-family: var(--font-hud);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.cabinet-tag {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  opacity: 0.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cabinet-play {
+  font-family: var(--font-hud);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-align: center;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255,255,255,0.07);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.cabinet:hover .cabinet-play { opacity: 1; }
+
+/* HOT badge */
+.hot-pip {
+  position: absolute; top: 4px; right: 4px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--neon-pink);
+  box-shadow: 0 0 6px var(--neon-pink);
+  z-index: 2;
+  animation: pulse-pip 1.4s ease-in-out infinite;
+}
+@keyframes pulse-pip {
+  0%,100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.7); }
+}
+
+/* ===== MODAL ===== */
+#modal-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(0,0,0,0.88);
+  display: none;
+  align-items: center; justify-content: center;
+  flex-direction: column;
+}
+#modal-overlay.open { display: flex; }
+
+#modal-box {
+  display: flex; flex-direction: column;
+  width: min(92vw, 1060px);
+  height: min(88vh, 680px);
+  background: var(--bg-mid);
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--neon-cyan);
+  box-shadow: 0 0 40px rgba(0,245,255,0.2), 0 0 80px rgba(0,245,255,0.08);
+}
+
+#modal-bar {
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(0,245,255,0.2);
+  background: rgba(0,245,255,0.04);
+  gap: 12px;
+}
+#modal-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 8px var(--neon-cyan);
+}
+#modal-desc {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: rgba(255,255,255,0.45);
+  flex: 1;
+}
+#modal-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+.modal-btn {
+  font-family: var(--font-hud);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 6px 14px;
+  border-radius: 3px;
+  border: 1px solid;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.modal-btn-cyan {
+  color: var(--neon-cyan); border-color: var(--neon-cyan);
+}
+.modal-btn-cyan:hover {
+  background: rgba(0,245,255,0.1);
+  box-shadow: 0 0 10px rgba(0,245,255,0.2);
+}
+.modal-btn-close {
+  color: var(--neon-pink); border-color: var(--neon-pink);
+}
+.modal-btn-close:hover {
+  background: rgba(255,45,120,0.1);
+  box-shadow: 0 0 10px rgba(255,45,120,0.2);
+}
+
+#modal-iframe-wrap {
+  flex: 1; position: relative;
+  background: #000;
+}
+#modal-iframe {
+  width: 100%; height: 100%;
+  border: none;
+  display: block;
+}
+#modal-loading {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+  background: #000;
+  font-family: var(--font-hud);
+  font-size: 12px;
+  color: var(--neon-cyan);
+  letter-spacing: 0.15em;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+#modal-loading.hidden { opacity: 0; }
+.loading-bar {
+  width: 200px; height: 2px;
+  background: rgba(0,245,255,0.15);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.loading-bar-fill {
+  height: 100%;
+  background: var(--neon-cyan);
+  box-shadow: 0 0 8px var(--neon-cyan);
+  animation: load-slide 1.2s ease-in-out infinite;
+  width: 40%;
+}
+@keyframes load-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(600%); }
+}
+
+/* ===== FOOTER TICKER ===== */
+#footer {
+  flex-shrink: 0;
+  height: 28px;
+  background: rgba(0,245,255,0.04);
+  border-top: 1px solid rgba(0,245,255,0.15);
+  overflow: hidden;
+  display: flex; align-items: center;
+  position: relative;
+}
+#ticker-inner {
+  white-space: nowrap;
+  font-family: var(--font-hud);
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  color: rgba(0,245,255,0.5);
+  animation: ticker-scroll 60s linear infinite;
+  padding-left: 100%;
+}
+@keyframes ticker-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+
+/* ===== EMPTY STATE ===== */
+#empty-state {
+  display: none;
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  text-align: center;
+  font-family: var(--font-hud);
+  font-size: 13px;
+  color: rgba(255,255,255,0.25);
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
+
+/* ===== NEON SIGN (center decoration) ===== */
+#neon-sign {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: 96px;
+  letter-spacing: 0.04em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(0,245,255,0.06);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  white-space: nowrap;
+}
+
+/* ===== SCROLLBAR ===== */
+#map-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+#map-wrap::-webkit-scrollbar-track { background: var(--bg-deep); }
+#map-wrap::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.2); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div id="logo">ZEN<span>GIN</span>.ES <span style="font-size:14px;color:rgba(255,255,255,0.25);font-family:var(--font-mono);letter-spacing:0.05em;">ARCADE</span></div>
+    <div id="header-right">
+      <div id="game-count">— GAMES</div>
+      <input id="search-box" type="text" placeholder="SEARCH GAMES..." autocomplete="off" />
+    </div>
+  </div>
+
+  <!-- ZONE FILTER BAR -->
+  <div id="zone-bar">
+    <span id="zone-bar-label">ZONE //</span>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-wrap">
+    <div id="neon-sign">ZE</div>
+    <div id="map">
+      <div id="empty-state">NO GAMES MATCH</div>
+    </div>
+  </div>
+
+  <!-- FOOTER TICKER -->
+  <div id="footer">
+    <div id="ticker-inner">INSERT COIN &nbsp;◆&nbsp; ZENGIN.ES ARCADE &nbsp;◆&nbsp; www.zengine.site &nbsp;◆&nbsp; ALL GAMES ORIGINAL IP © 2026 ZENGINE™ &nbsp;◆&nbsp; INSERT COIN &nbsp;◆&nbsp; ZENGIN.ES ARCADE &nbsp;◆&nbsp; www.zengine.site &nbsp;◆&nbsp; ALL GAMES ORIGINAL IP © 2026 ZENGINE™ &nbsp;◆&nbsp;</div>
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div id="modal-overlay">
+  <div id="modal-box">
+    <div id="modal-bar">
+      <div id="modal-title">—</div>
+      <div id="modal-desc">—</div>
+      <div id="modal-actions">
+        <button class="modal-btn modal-btn-cyan" id="btn-new-tab" onclick="openNewTab()">OPEN IN NEW TAB ↗</button>
+        <button class="modal-btn modal-btn-close" onclick="closeModal()">✕ CLOSE</button>
+      </div>
+    </div>
+    <div id="modal-iframe-wrap">
+      <div id="modal-loading">
+        <div>LOADING GAME...</div>
+        <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+      </div>
+      <iframe id="modal-iframe" title="Game" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" allowfullscreen></iframe>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== BOOT ORDER =====
+// 1. GAMES data
+// 2. ZONES config
+// 3. buildMap()
+// 4. buildZoneBar()
+// 5. Event listeners (search, keyboard, overlay click)
+
+// ===== CONFIG BLOCK =====
+var ORG = "zengineco";
+var BASE_PAGES = "https://zengineco.github.io/";
+var HOT_DAYS = 5; // repos pushed within N days get hot pip
+
+// ===== GAMES DATA =====
+// Each entry: { id, name, desc, tag, emoji, zone, hot }
+// url auto-built as BASE_PAGES + id
+var GAMES = [
+  { id:"iron-serpent",        name:"Iron Serpent",        desc:"Classic snake game rebuilt in the Zengine house style with a polished dark-mode skin.", tag:"arcade",     emoji:"🐍", zone:"arcade" },
+  { id:"zenstonks",           name:"ZenStonks",           desc:"Real-time market simulation — buy, hold, and sell your way to Zengine dominance.",      tag:"simulation", emoji:"📈", zone:"strategy" },
+  { id:"zen-journey",         name:"Zen Journey",         desc:"Knight's Tour puzzle — move the knight to every square exactly once.",                  tag:"puzzle",     emoji:"♞", zone:"puzzle" },
+  { id:"showdown-saloon",     name:"Showdown Saloon",     desc:"AI-powered poker room set in a Wild West saloon with bot opponents.",                   tag:"poker",      emoji:"🤠", zone:"card" },
+  { id:"wannabet",            name:"Wanna Bet?",          desc:"Synchronized spectator casino with 8 seeded mini-games and a retro aesthetic.",          tag:"casino",     emoji:"🎰", zone:"card" },
+  { id:"steedtrek",           name:"Steed Trek",          desc:"Zebracorn puzzle-platformer featuring Ziggy across 30 levels with gravity flips.",       tag:"platformer", emoji:"🦄", zone:"puzzle" },
+  { id:"zen-builds",          name:"Zen Builds",          desc:"Tetris-style block stacker with live performance metrics.",                              tag:"arcade",     emoji:"🧱", zone:"arcade" },
+  { id:"zen-orbits",          name:"Zen Orbits",          desc:"Brick breaker reimagined with orbital mechanics.",                                       tag:"arcade",     emoji:"🪐", zone:"arcade" },
+  { id:"astro-trap",          name:"Astro Trap",          desc:"Zengine-flavored Jezzball remaster — divide the playfield and trap moving orbs.",        tag:"arcade",     emoji:"🚀", zone:"arcade" },
+  { id:"wavy",                name:"Wavy",                desc:"Surf game with wave physics and obstacle dodging in a bright ocean setting.",             tag:"action",     emoji:"🌊", zone:"action" },
+  { id:"motopipe",            name:"MotoPipe",            desc:"Motorcycle pipeline racer — navigate pipes, build speed, don't wipe out.",               tag:"action",     emoji:"🏍️", zone:"action" },
+  { id:"sk8-tide",            name:"Sk8 Tide",            desc:"Ski Free-inspired downhill skater with tidal wave hazards.",                             tag:"action",     emoji:"🛹", zone:"action" },
+  { id:"hang-glider",         name:"Hang Glider",         desc:"Serene hang gliding game with altitude management and wind currents.",                   tag:"simulation", emoji:"🪂", zone:"action" },
+  { id:"windsurf",            name:"Windsurf",            desc:"Windsurfing score-attack game — ride gusts and nail tricks on open water.",               tag:"action",     emoji:"🏄", zone:"action" },
+  { id:"surf",                name:"Surf",                desc:"Alternate surf build exploring a different wave generation approach.",                    tag:"action",     emoji:"🌊", zone:"action" },
+  { id:"zen-strikers",        name:"Zen Strikers",        desc:"Futsal golf hybrid — chip the ball into the goal across compact indoor pitches.",         tag:"sports",     emoji:"⚽", zone:"sports" },
+  { id:"foos-friends",        name:"Foos Friends",        desc:"Foosball-style ball game — control your line, time your shots.",                         tag:"sports",     emoji:"🕹️", zone:"sports" },
+  { id:"mini-links",          name:"Mini Links",          desc:"Putt putt mini golf with physics-based holes and Zengine course theming.",               tag:"sports",     emoji:"⛳", zone:"sports" },
+  { id:"knight-sprint",       name:"Knight Sprint",       desc:"Fast-paced chess knight sprint — reach the end square as fast as possible.",             tag:"puzzle",     emoji:"⚡", zone:"puzzle" },
+  { id:"poker",               name:"Poker Room",          desc:"Bot poker table with AI art-styled card backs and an atmospheric dark layout.",           tag:"poker",      emoji:"🃏", zone:"card" },
+  { id:"zen-stonks",          name:"Zen Stonks",          desc:"Pac-Man-style game with a financial market theme — collect gains, dodge losses.",         tag:"arcade",     emoji:"💹", zone:"strategy" },
+];
+
+// ===== ZONE CONFIG =====
+// Each zone: id, label, color (neon var), border-opacity, bg-opacity, position on map
+var ZONES = [
+  // ROW 1 — two wide zones side by side
+  // Arcade: 5 games
+  { id:"arcade",   label:"ARCADE CLASSICS", color:"#00f5ff",  pos:{ top:20,   left:0,    width:588, minHeight:200 } },
+  // Action: 6 games
+  { id:"action",   label:"ACTION ZONE",     color:"#ff6b00",  pos:{ top:20,   left:612,  width:588, minHeight:200 } },
+  // ROW 2 — three medium zones
+  { id:"puzzle",   label:"PUZZLE PALACE",   color:"#ffe600",  pos:{ top:360,  left:0,    width:380, minHeight:180 } },
+  { id:"sports",   label:"SPORTS CORNER",   color:"#39ff14",  pos:{ top:360,  left:410,  width:380, minHeight:180 } },
+  { id:"strategy", label:"STRATEGY LOUNGE", color:"#bf5fff",  pos:{ top:360,  left:810,  width:390, minHeight:180 } },
+  // ROW 3 — card room centered
+  { id:"card",     label:"CARD ROOM",       color:"#ff2d78",  pos:{ top:590,  left:300,  width:600, minHeight:180 } },
+];
+
+// ===== STATE =====
+var activeZone = "all";
+var searchQuery = "";
+var currentGameUrl = "";
+
+// ===== HELPERS =====
+function hexToRgb(hex) {
+  var r = parseInt(hex.slice(1,3),16);
+  var g = parseInt(hex.slice(3,5),16);
+  var b = parseInt(hex.slice(5,7),16);
+  return r+","+g+","+b;
+}
+
+function getGameUrl(id) {
+  return BASE_PAGES + id + "/";
+}
+
+function matchesSearch(game) {
+  if (!searchQuery) return true;
+  var q = searchQuery.toLowerCase();
+  return game.name.toLowerCase().includes(q) ||
+         game.desc.toLowerCase().includes(q) ||
+         game.tag.toLowerCase().includes(q) ||
+         game.zone.toLowerCase().includes(q);
+}
+
+function matchesZone(game) {
+  return activeZone === "all" || game.zone === activeZone;
+}
+
+// ===== BUILD MAP =====
+function buildMap() {
+  var map = document.getElementById("map");
+  // remove old islands
+  map.querySelectorAll(".zone-island").forEach(function(el){ el.remove(); });
+
+  ZONES.forEach(function(zone) {
+    var gamesInZone = GAMES.filter(function(g){ return g.zone === zone.id; });
+    if (!gamesInZone.length) return;
+
+    var island = document.createElement("div");
+    island.className = "zone-island";
+    island.dataset.zone = zone.id;
+    island.style.cssText =
+      "top:"+zone.pos.top+"px;" +
+      "left:"+zone.pos.left+"px;" +
+      "width:"+zone.pos.width+"px;" +
+      "min-height:"+zone.pos.minHeight+"px;" +
+      "border-color: rgba("+hexToRgb(zone.color)+",0.35);" +
+      "background: rgba("+hexToRgb(zone.color)+",0.04);" +
+      "box-shadow: 0 0 30px rgba("+hexToRgb(zone.color)+",0.06), inset 0 0 40px rgba("+hexToRgb(zone.color)+",0.03);";
+
+    var title = document.createElement("div");
+    title.className = "zone-title";
+    title.style.color = zone.color;
+    title.style.textShadow = "0 0 8px "+zone.color;
+    title.innerHTML =
+      '<div class="zone-dot" style="background:'+zone.color+';box-shadow:0 0 6px '+zone.color+';"></div>' +
+      zone.label;
+    island.appendChild(title);
+
+    var grid = document.createElement("div");
+    grid.className = "zone-grid";
+    island.appendChild(grid);
+
+    gamesInZone.forEach(function(game) {
+      var cab = buildCabinet(game, zone.color);
+      grid.appendChild(cab);
+    });
+
+    map.appendChild(island);
+  });
+
+  updateVisibility();
+  updateCount();
+}
+
+function buildCabinet(game, zoneColor) {
+  var cab = document.createElement("div");
+  cab.className = "cabinet";
+  cab.dataset.gameId = game.id;
+  cab.style.borderColor = "rgba("+hexToRgb(zoneColor)+",0.25)";
+
+  cab.innerHTML =
+    '<div class="cabinet-screen" style="background:rgba('+hexToRgb(zoneColor)+',0.12);">' +
+      '<span style="font-size:22px;filter:drop-shadow(0 0 6px '+zoneColor+');">'+game.emoji+'</span>' +
+    '</div>' +
+    '<div class="cabinet-body">' +
+      '<div class="cabinet-name" style="color:'+zoneColor+';text-shadow:0 0 6px rgba('+hexToRgb(zoneColor)+',0.6);">'+game.name+'</div>' +
+      '<div class="cabinet-tag">'+game.tag+'</div>' +
+    '</div>' +
+    '<div class="cabinet-play" style="color:'+zoneColor+';">▶ PLAY</div>';
+
+  if (game.hot) {
+    var pip = document.createElement("div");
+    pip.className = "hot-pip";
+    cab.appendChild(pip);
+  }
+
+  cab.addEventListener("click", function() {
+    openModal(game);
+  });
+
+  return cab;
+}
+
+// ===== ZONE BAR =====
+function buildZoneBar() {
+  var bar = document.getElementById("zone-bar");
+  // clear old buttons
+  bar.querySelectorAll(".zone-btn").forEach(function(b){ b.remove(); });
+
+  var allBtn = document.createElement("button");
+  allBtn.className = "zone-btn active";
+  allBtn.textContent = "ALL ZONES";
+  allBtn.style.cssText = "color:#fff;border-color:rgba(255,255,255,0.3);";
+  allBtn.addEventListener("click", function() {
+    setZone("all", allBtn);
+  });
+  bar.appendChild(allBtn);
+
+  ZONES.forEach(function(zone) {
+    var btn = document.createElement("button");
+    btn.className = "zone-btn";
+    btn.textContent = zone.label;
+    btn.style.cssText = "color:"+zone.color+";border-color:rgba("+hexToRgb(zone.color)+",0.4);";
+    btn.addEventListener("click", function() {
+      setZone(zone.id, btn);
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function setZone(zoneId, btn) {
+  activeZone = zoneId;
+  document.querySelectorAll(".zone-btn").forEach(function(b){ b.classList.remove("active"); });
+  btn.classList.add("active");
+  updateVisibility();
+  updateCount();
+}
+
+// ===== VISIBILITY =====
+function updateVisibility() {
+  var islands = document.querySelectorAll(".zone-island");
+  islands.forEach(function(island) {
+    var zoneId = island.dataset.zone;
+    var zoneMatch = activeZone === "all" || activeZone === zoneId;
+    var cabs = island.querySelectorAll(".cabinet");
+    var anyVisible = false;
+
+    cabs.forEach(function(cab) {
+      var gameId = cab.dataset.gameId;
+      var game = GAMES.find(function(g){ return g.id === gameId; });
+      var show = game && matchesSearch(game) && (activeZone === "all" || game.zone === activeZone);
+      cab.style.display = show ? "" : "none";
+      if (show) anyVisible = true;
+    });
+
+    island.classList.toggle("dimmed", !anyVisible || !zoneMatch);
+    island.style.display = anyVisible && (activeZone === "all" || activeZone === zoneId) ? "" : (activeZone !== "all" ? "none" : "");
+  });
+
+  var total = GAMES.filter(function(g){ return matchesSearch(g) && (activeZone==="all"||g.zone===activeZone); }).length;
+  document.getElementById("empty-state").style.display = total === 0 ? "block" : "none";
+}
+
+function updateCount() {
+  var n = GAMES.filter(function(g){ return matchesSearch(g) && (activeZone==="all"||g.zone===activeZone); }).length;
+  document.getElementById("game-count").textContent = n + " GAME" + (n!==1?"S":"");
+}
+
+// ===== MODAL =====
+var currentGame = null;
+
+function openModal(game) {
+  currentGame = game;
+  currentGameUrl = getGameUrl(game.id);
+  document.getElementById("modal-title").textContent = game.name.toUpperCase();
+  document.getElementById("modal-desc").textContent = game.desc;
+  document.getElementById("modal-overlay").classList.add("open");
+  document.body.style.overflow = "hidden";
+
+  var loading = document.getElementById("modal-loading");
+  var iframe = document.getElementById("modal-iframe");
+  loading.classList.remove("hidden");
+  iframe.src = "";
+
+  setTimeout(function() {
+    iframe.src = currentGameUrl;
+  }, 50);
+
+  iframe.onload = function() {
+    loading.classList.add("hidden");
+  };
+}
+
+function closeModal() {
+  document.getElementById("modal-overlay").classList.remove("open");
+  document.getElementById("modal-iframe").src = "";
+  document.body.style.overflow = "";
+  currentGame = null;
+}
+
+function openNewTab() {
+  if (currentGameUrl) {
+    var w = window.open(currentGameUrl, "_blank", "noopener,noreferrer");
+    if (w) w.opener = null;
+  }
+}
+
+// ===== EVENT LISTENERS =====
+document.getElementById("search-box").addEventListener("input", function() {
+  searchQuery = this.value.trim();
+  updateVisibility();
+  updateCount();
+});
+
+document.getElementById("modal-overlay").addEventListener("click", function(e) {
+  if (e.target === this) closeModal();
+});
+
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape") closeModal();
+});
+
+// ===== INIT =====
+buildZoneBar();
+buildMap();
+updateCount();
+</script>
+</body>
+</html>
